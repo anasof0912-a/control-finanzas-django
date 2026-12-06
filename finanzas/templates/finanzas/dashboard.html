@@ -1,0 +1,467 @@
+{% extends 'finanzas/base.html' %}
+
+{% block title %}Panel Financiero | FinanzasIA{% endblock %}
+
+{% block content %}
+<!-- Encabezado y Botones de Acción Rápida -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Control Financiero</h3>
+        <p class="text-muted small mb-0">Administra tus ingresos, bolsillos y gastos reales</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-outline-dark btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalIngreso">
+            <i class="bi bi-cash-coin me-1"></i>Ingreso Base
+        </button>
+        <button class="btn btn-primary btn-sm fw-semibold" onclick="abrirModalCrearBolsillo()">
+            <i class="bi bi-plus-circle me-1"></i>Nuevo Bolsillo
+        </button>
+        <button class="btn btn-success btn-sm fw-semibold" onclick="abrirModalGasto('')">
+            <i class="bi bi-receipt me-1"></i>Registrar Gasto
+        </button>
+    </div>
+</div>
+
+<!-- Barra de Filtros (Mensual / Anual) -->
+<div class="card shadow-sm p-3 mb-4">
+    <form method="GET" class="row g-2 align-items-end">
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Modo de Chequeo</label>
+            <select name="periodo" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="mes" {% if periodo == 'mes' %}selected{% endif %}>Chequeo Mensual</option>
+                <option value="anio" {% if periodo == 'anio' %}selected{% endif %}>Chequeo Anual</option>
+            </select>
+        </div>
+
+        {% if periodo == 'mes' %}
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Mes</label>
+            <select name="mes" class="form-select form-select-sm">
+                {% for num, nombre in meses %}
+                <option value="{{ num }}" {% if mes_seleccionado == num %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Año</label>
+            <select name="anio" class="form-select form-select-sm">
+                {% for a in anios %}
+                <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+            <button type="submit" class="btn btn-dark btn-sm w-100">
+                <i class="bi bi-funnel me-1"></i>Aplicar Filtro
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Tarjetas de Resumen General (KPIs) -->
+<div class="row g-3 mb-4">
+    <!-- Ingreso Base -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 p-3 border-start border-4 border-primary">
+            <div class="d-flex justify-content-between align-items-start">
+                <span class="text-muted small fw-semibold">
+                    Ingreso {% if periodo == 'anio' %}Anual{% else %}Mensual{% endif %}
+                </span>
+                <button class="btn btn-sm btn-light py-0 px-2" data-bs-toggle="modal" data-bs-target="#modalIngreso" title="Editar ingreso">
+                    <i class="bi bi-pencil small"></i>
+                </button>
+            </div>
+            <h4 class="fw-bold my-2 moneda" data-valor="{{ ingreso_periodo }}"></h4>
+            <span class="text-muted small">
+                Proyección año: <strong class="moneda" data-valor="{{ proyeccion_anual }}"></strong>
+            </span>
+        </div>
+    </div>
+
+    <!-- Dinero Comprometido -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 p-3 border-start border-4 border-info">
+            <span class="text-muted small fw-semibold">Presupuesto Comprometido</span>
+            <h4 class="fw-bold my-2 moneda" data-valor="{{ total_comprometido }}"></h4>
+            <div>
+                <span class="badge bg-info bg-opacity-10 text-info">
+                    {{ porcentaje_comprometido }}% de tu ingreso
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gasto Real Acumulado -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 p-3 border-start border-4 border-warning">
+            <span class="text-muted small fw-semibold">Gasto Real Acumulado</span>
+            <h4 class="fw-bold my-2 moneda" data-valor="{{ gasto_real_acumulado }}"></h4>
+            <span class="text-muted small">
+                Sin comprometer: <strong class="moneda" data-valor="{{ saldo_libre_presupuesto }}"></strong>
+            </span>
+        </div>
+    </div>
+
+    <!-- Saldo Disponible -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 p-3 border-start border-4 {% if saldo_disponible >= 0 %}border-success{% else %}border-danger{% endif %}">
+            <span class="text-muted small fw-semibold">Saldo Disponible Real</span>
+            <h4 class="fw-bold my-2 {% if saldo_disponible >= 0 %}text-success{% else %}text-danger{% endif %} moneda" data-valor="{{ saldo_disponible }}"></h4>
+            <span class="text-muted small">Ingreso menos gastos reales</span>
+        </div>
+    </div>
+</div>
+
+<!-- Sección de Tarjetas de Presupuesto ("Bolsillos") -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0"><i class="bi bi-grid-1x2 me-2 text-primary"></i>Mis Bolsillos</h5>
+    <span class="text-muted small">{{ tarjetas_bolsillos|length }} tarjeta(s) activa(s)</span>
+</div>
+
+<div class="row g-3 mb-5">
+    {% for item in tarjetas_bolsillos %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm h-100 p-3 {% if item.excedido %}border border-danger{% endif %}">
+            <!-- Cabecera de la tarjeta -->
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-2">
+                        <i class="bi {{ item.obj.icono }} fs-5"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-0">{{ item.obj.nombre }}</h6>
+                        <span class="badge bg-light text-dark border small">
+                            {{ item.obj.get_frecuencia_display }}: <span class="moneda" data-valor="{{ item.obj.monto_base }}"></span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Menú de acciones del bolsillo -->
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-light" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-three-dots-vertical"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li>
+                            <button class="dropdown-item" type="button"
+                                    data-id="{{ item.obj.id }}"
+                                    data-nombre="{{ item.obj.nombre }}"
+                                    data-frecuencia="{{ item.obj.frecuencia }}"
+                                    data-monto="{{ item.obj.monto_base }}"
+                                    data-icono="{{ item.obj.icono }}"
+                                    onclick="abrirModalEditarBolsillo(this)">
+                                <i class="bi bi-pencil me-2 text-primary"></i>Editar bolsillo
+                            </button>
+                        </li>
+                        <li>
+                            <form id="form-del-bolsillo-{{ item.obj.id }}" method="POST" action="{% url 'eliminar_bolsillo' item.obj.id %}">
+                                {% csrf_token %}
+                                <button type="button" class="dropdown-item text-danger"
+                                        onclick="confirmarEliminacion('form-del-bolsillo-{{ item.obj.id }}', 'Se eliminará el bolsillo y sus gastos asociados.')">
+                                    <i class="bi bi-trash me-2"></i>Eliminar
+                                </button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Valores Gastado vs Presupuesto -->
+            <div class="d-flex justify-content-between small mt-2 mb-1">
+                <span>Gastado: <strong class="moneda" data-valor="{{ item.gastado }}"></strong></span>
+                <span class="text-muted">Meta: <strong class="moneda" data-valor="{{ item.presupuesto_periodo }}"></strong></span>
+            </div>
+
+            <!-- Barra de Progreso Bootstrap 5 -->
+            <div class="progress mb-2" style="height: 10px;">
+                <div class="progress-bar {{ item.color_barra }} barra-progreso"
+                     role="progressbar"
+                     data-width="{{ item.porcentaje_barra }}">
+                </div>
+            </div>
+
+            <!-- Estado del Bolsillo y Botón Rápido de Gasto -->
+            <div class="d-flex justify-content-between align-items-center mt-auto pt-2">
+                {% if item.excedido %}
+                    <span class="badge bg-danger">
+                        <i class="bi bi-exclamation-triangle me-1"></i>Excedido ({{ item.porcentaje_uso }}%)
+                    </span>
+                {% else %}
+                    <span class="text-muted small">
+                        Quedan: <strong class="text-success moneda" data-valor="{{ item.restante }}"></strong>
+                    </span>
+                {% endif %}
+
+                <button class="btn btn-sm btn-outline-success py-0 px-2"
+                        data-id="{{ item.obj.id }}"
+                        onclick="abrirModalGasto(this.dataset.id)">
+                    <i class="bi bi-plus-lg"></i> Gasto
+                </button>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="card shadow-sm p-4 text-center">
+            <i class="bi bi-wallet2 fs-1 text-muted mb-2"></i>
+            <h6 class="fw-bold">Aún no tienes bolsillos creados</h6>
+            <p class="text-muted small mb-3">Crea tarjetas como Moto, Alimentación o Servicios para controlar tus gastos.</p>
+            <div>
+                <button class="btn btn-primary btn-sm" onclick="abrirModalCrearBolsillo()">
+                    <i class="bi bi-plus-circle me-1"></i>Crear mi primer bolsillo
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Historial de Gastos Reales del Periodo -->
+<div class="card shadow-sm p-4">
+    <h5 class="fw-bold mb-3"><i class="bi bi-clock-history me-2 text-secondary"></i>Historial de Gastos Reales</h5>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Bolsillo</th>
+                    <th>Descripción</th>
+                    <th class="text-end">Monto</th>
+                    <th class="text-center">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mov in movimientos %}
+                <tr>
+                    <td class="small text-muted">{{ mov.fecha|date:"d/m/Y" }}</td>
+                    <td>
+                        <span class="badge bg-primary bg-opacity-10 text-primary">
+                            <i class="bi {{ mov.bolsillo.icono }} me-1"></i>{{ mov.bolsillo.nombre }}
+                        </span>
+                    </td>
+                    <td>{{ mov.descripcion }}</td>
+                    <td class="text-end fw-semibold moneda" data-valor="{{ mov.monto }}"></td>
+                    <td class="text-center">
+                        <form id="form-del-gasto-{{ mov.id }}" method="POST" action="{% url 'eliminar_gasto' mov.id %}">
+                            {% csrf_token %}
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                    onclick="confirmarEliminacion('form-del-gasto-{{ mov.id }}', 'Este gasto se borrará y se devolverá el saldo al bolsillo.')">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4 small">
+                        No hay gastos registrados en este periodo.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= MODALES BOOTSTRAP 5 ================= -->
+
+<!-- 1. Modal Configurar Ingreso Mensual Base -->
+<div class="modal fade" id="modalIngreso" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'actualizar_ingreso' %}">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Configurar Ingreso Mensual Base</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold">Ingreso mensual en pesos ($)</label>
+                    <input type="number" step="1" min="0" name="ingreso_mensual"
+                           class="form-control" value="{{ config.ingreso_mensual|floatformat:0 }}" required>
+                    <div class="form-text">El sistema calculará automáticamente tu proyección anual (x12).</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Ingreso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Modal Crear / Editar Bolsillo -->
+<div class="modal fade" id="modalBolsillo" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'guardar_bolsillo' %}">
+                {% csrf_token %}
+                <input type="hidden" name="bolsillo_id" id="bolsillo_id">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="tituloModalBolsillo">Nuevo Bolsillo</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Nombre del bolsillo</label>
+                        <input type="text" name="nombre" id="bolsillo_nombre" class="form-control" placeholder="Ej: Moto, Alimentación, Servicios" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Frecuencia</label>
+                            <select name="frecuencia" id="bolsillo_frecuencia" class="form-select">
+                                <option value="mensual">Mensual</option>
+                                <option value="semanal">Semanal (x4 al mes)</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Presupuesto ($)</label>
+                            <input type="number" step="1" min="1" name="monto_base" id="bolsillo_monto" class="form-control" placeholder="Ej: 15000" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Ícono</label>
+                        <select name="icono" id="bolsillo_icono" class="form-select">
+                            <option value="bi-wallet2">Billetera general</option>
+                            <option value="bi-bicycle">Moto / Transporte</option>
+                            <option value="bi-cart4">Alimentación / Mercado</option>
+                            <option value="bi-lightning-charge">Servicios Públicos</option>
+                            <option value="bi-piggy-bank">Ahorro</option>
+                            <option value="bi-heart-pulse">Salud / Mascota</option>
+                            <option value="bi-bag-heart">Personal / Gustos</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Bolsillo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Modal Registrar Gasto Real -->
+<div class="modal fade" id="modalGasto" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'registrar_gasto' %}">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Registrar Gasto Real</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Bolsillo a descontar</label>
+                        <select name="bolsillo_id" id="gasto_bolsillo_id" class="form-select" required>
+                            <option value="">Selecciona un bolsillo...</option>
+                            {% for item in tarjetas_bolsillos %}
+                            <option value="{{ item.obj.id }}">{{ item.obj.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Descripción del gasto</label>
+                        <input type="text" name="descripcion" class="form-control" placeholder="Ej: Tanqueada gasolina, Almuerzo" required>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Monto ($)</label>
+                            <input type="number" step="1" min="1" name="monto" class="form-control" placeholder="Ej: 15000" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Fecha</label>
+                            <input type="date" name="fecha" class="form-control" value="{{ hoy|date:'Y-m-d' }}" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Guardar Gasto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Formatear cifras en pesos colombianos ($ 60.000)
+    const formatoCOP = new Intl.NumberFormat('es-CO', {
+        style: 'currency',
+        currency: 'COP',
+        maximumFractionDigits: 0
+    });
+
+    document.querySelectorAll('.moneda').forEach(el => {
+        const valor = parseFloat((el.dataset.valor || '0').replace(',', '.'));
+        el.textContent = formatoCOP.format(isNaN(valor) ? 0 : valor);
+    });
+
+    // Asignar ancho a las barras de progreso
+    document.querySelectorAll('.barra-progreso').forEach(bar => {
+        const ancho = (bar.dataset.width || '0').replace(',', '.');
+        bar.style.width = ancho + '%';
+    });
+
+    // Abrir modal para crear bolsillo limpio
+    function abrirModalCrearBolsillo() {
+        document.getElementById('tituloModalBolsillo').textContent = 'Nuevo Bolsillo';
+        document.getElementById('bolsillo_id').value = '';
+        document.getElementById('bolsillo_nombre').value = '';
+        document.getElementById('bolsillo_frecuencia').value = 'mensual';
+        document.getElementById('bolsillo_monto').value = '';
+        document.getElementById('bolsillo_icono').value = 'bi-wallet2';
+        new bootstrap.Modal(document.getElementById('modalBolsillo')).show();
+    }
+
+    // Abrir modal para editar bolsillo existente
+    function abrirModalEditarBolsillo(btn) {
+        document.getElementById('tituloModalBolsillo').textContent = 'Editar Bolsillo';
+        document.getElementById('bolsillo_id').value = btn.dataset.id;
+        document.getElementById('bolsillo_nombre').value = btn.dataset.nombre;
+        document.getElementById('bolsillo_frecuencia').value = btn.dataset.frecuencia;
+        document.getElementById('bolsillo_monto').value = parseInt(btn.dataset.monto);
+        document.getElementById('bolsillo_icono').value = btn.dataset.icono;
+        new bootstrap.Modal(document.getElementById('modalBolsillo')).show();
+    }
+
+    // Abrir modal de gasto preseleccionando el bolsillo
+    function abrirModalGasto(bolsilloId) {
+        const select = document.getElementById('gasto_bolsillo_id');
+        if (select.options.length <= 1) {
+            Swal.fire({
+                icon: 'info',
+                title: 'Primero crea un bolsillo',
+                text: 'Necesitas tener al menos una tarjeta de presupuesto para registrar gastos.'
+            });
+            return;
+        }
+        select.value = bolsilloId || '';
+        new bootstrap.Modal(document.getElementById('modalGasto')).show();
+    }
+
+    // Confirmación con SweetAlert2 antes de eliminar
+    function confirmarEliminacion(formId, texto) {
+        Swal.fire({
+            title: '¿Estás seguro/a?',
+            text: texto,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById(formId).submit();
+            }
+        });
+    }
+</script>
+{% endblock %}

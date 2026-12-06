@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Control Financiero IA{% endblock %}</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        .card {
+            border: none;
+            border-radius: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    {% if user.is_authenticated %}
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">
+                <i class="bi bi-wallet2 text-success me-2"></i>FinanzasIA
+            </a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="text-light small">
+                    <i class="bi bi-person-circle me-1"></i>{{ user.username }}
+                </span>
+                <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm">
+                    <i class="bi bi-box-arrow-right me-1"></i>Salir
+                </a>
+            </div>
+        </div>
+    </nav>
+    {% endif %}
+
+    <main class="container py-3">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Mensajes de Django ocultos para leerlos sin errores en VS Code -->
+    {% if messages %}
+    <div id="django-messages" class="d-none">
+        {% for message in messages %}
+        <span data-icon="{% if message.tags == 'error' %}error{% elif message.tags == 'success' %}success{% elif message.tags == 'warning' %}warning{% else %}info{% endif %}"
+              data-title="{{ message }}"></span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Bootstrap 5 JS y SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        // Estiliza automáticamente los inputs de formularios Django con Bootstrap
+        document.querySelectorAll('.django-form input').forEach(el => {
+            if (el.type !== 'checkbox' && el.type !== 'hidden') {
+                el.classList.add('form-control');
+            }
+        });
+
+        // Muestra los mensajes de Django usando alertas SweetAlert2
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('#django-messages span').forEach(el => {
+                Swal.fire({
+                    icon: el.dataset.icon,
+                    title: el.dataset.title,
+                    timer: 3200,
+                    showConfirmButton: false,
+                    toast: true,
+                    position: 'top-end'
+                });
+            });
+        });
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>
